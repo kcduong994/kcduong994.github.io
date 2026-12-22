@@ -1,565 +1,127 @@
-(function () {
-"use strict";
+(() => {
+  "use strict";
 
-var root = document.documentElement;
-var themeToggle = document.getElementById("themeToggle");
-var themeIcon = document.getElementById("themeIcon");
-var themeColorMeta = document.querySelector('meta[name="theme-color"]');
-var systemThemeQuery = window.matchMedia("(prefers-color-scheme: dark)");
+  /* Theme */
 
-function getStoredTheme() {
-try {
-var value = window.localStorage.getItem("theme");
+  const root = document.documentElement;
+  const themeToggle = document.getElementById("themeToggle");
+  const systemDark = window.matchMedia("(prefers-color-scheme: dark)");
 
-
-  if (value === "dark" || value === "light") {
-    return value;
+  function readStoredTheme() {
+    try {
+      const value = window.localStorage.getItem("theme");
+      return value === "dark" || value === "light" ? value : null;
+    } catch {
+      return null;
+    }
   }
 
-  return null;
-} catch (error) {
-  return null;
-}
-
-}
-
-function storeTheme(theme) {
-try {
-window.localStorage.setItem("theme", theme);
-} catch (error) {
-return;
-}
-}
-
-function getSystemTheme() {
-return systemThemeQuery.matches ? "dark" : "light";
-}
-
-function applyTheme(theme, saveTheme) {
-var isDark = theme === "dark";
-var label;
-
-root.setAttribute("data-theme", theme);
-
-if (themeIcon) {
-  themeIcon.textContent = isDark ? "☀" : "☾";
-}
-
-if (themeToggle) {
-  label = isDark
-    ? "Switch to light theme"
-    : "Switch to dark theme";
-
-  themeToggle.setAttribute("aria-label", label);
-  themeToggle.setAttribute("title", label);
-  themeToggle.setAttribute("aria-pressed", String(isDark));
-}
-
-if (themeColorMeta) {
-  themeColorMeta.setAttribute(
-    "content",
-    isDark ? "#0d1117" : "#f6f8fa"
-  );
-}
-
-if (saveTheme) {
-  storeTheme(theme);
-}
-
-}
-
-var storedTheme = getStoredTheme();
-var followsSystemTheme = storedTheme === null;
-
-applyTheme(storedTheme || getSystemTheme(), false);
-
-if (themeToggle) {
-themeToggle.addEventListener("click", function () {
-var currentTheme =
-root.getAttribute("data-theme") || "light";
-
-  var nextTheme =
-    currentTheme === "dark" ? "light" : "dark";
-
-  followsSystemTheme = false;
-
-  applyTheme(nextTheme, true);
-});
-
-}
-
-function handleSystemThemeChange() {
-if (followsSystemTheme) {
-applyTheme(getSystemTheme(), false);
-}
-}
-
-if (
-typeof systemThemeQuery.addEventListener === "function"
-) {
-systemThemeQuery.addEventListener(
-"change",
-handleSystemThemeChange
-);
-} else if (
-typeof systemThemeQuery.addListener === "function"
-) {
-systemThemeQuery.addListener(
-handleSystemThemeChange
-);
-}
-
-var worldClocks = [
-[
-"clockVietnam",
-"Asia/Ho_Chi_Minh",
-"Hanoi"
-],
-[
-"clockLondon",
-"Europe/London",
-"London"
-],
-[
-"clockNewYork",
-"America/New_York",
-"New York"
-],
-[
-"clockSeoul",
-"Asia/Seoul",
-"Seoul"
-],
-[
-"clockChina",
-"Asia/Shanghai",
-"Beijing"
-]
-];
-
-worldClocks = worldClocks.map(function (clock) {
-return {
-element: document.getElementById(clock[0]),
-city: clock[2],
-timeFormatter: new Intl.DateTimeFormat(
-  "en-GB",
-  {
-    timeZone: clock[1],
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23"
+  function storeTheme(theme) {
+    try {
+      window.localStorage.setItem("theme", theme);
+    } catch {
+      // Storage can be blocked; the choice then lasts for this visit only.
+    }
   }
-),
-dateFormatter: new Intl.DateTimeFormat(
-  "en-GB",
-  {
-    timeZone: clock[1],
-    weekday: "short",
-    day: "2-digit",
-    month: "short",
-    year: "numeric"
+
+  function applyTheme(theme) {
+    root.dataset.theme = theme;
+    themeToggle.setAttribute("aria-label", theme === "dark" ? "Switch to light theme" : "Switch to dark theme");
   }
-)
-};
-}).filter(function (clock) {
-return clock.element !== null;
-});
 
-function updateWorldClocks() {
-var now = new Date();
-var isoTime = now.toISOString();
+  let followsSystem = readStoredTheme() === null;
+  applyTheme(root.dataset.theme);
 
-worldClocks.forEach(function (clock) {
-  clock.element.textContent =
-    clock.timeFormatter.format(now);
+  themeToggle.addEventListener("click", () => {
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    followsSystem = false;
+    applyTheme(next);
+    storeTheme(next);
+  });
 
-  clock.element.setAttribute(
-    "datetime",
-    isoTime
-  );
+  systemDark.addEventListener("change", (event) => {
+    if (followsSystem) applyTheme(event.matches ? "dark" : "light");
+  });
 
-  clock.element.setAttribute(
-    "title",
-    clock.city +
-      " - " +
-      clock.dateFormatter.format(now)
-  );
-});
+  /* World clocks */
 
-}
+  const clocks = [...document.querySelectorAll("[data-time-zone]")].map((element) => {
+    const timeZone = element.dataset.timeZone;
+    const format = (options) => new Intl.DateTimeFormat("en-GB", { timeZone, ...options });
+    return {
+      time: element.querySelector("time"),
+      date: element.querySelector(".clock-date"),
+      offset: element.querySelector(".clock-offset"),
+      timeFormat: format({ hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }),
+      dateFormat: format({ weekday: "short", day: "numeric", month: "short" }),
+      offsetFormat: format({ timeZoneName: "shortOffset" }),
+    };
+  });
 
-var clockIntervalId = null;
-
-function startWorldClocks() {
-if (clockIntervalId !== null) {
-return;
-}
-
-updateWorldClocks();
-
-clockIntervalId = window.setInterval(
-  updateWorldClocks,
-  1000
-);
-}
-
-function stopWorldClocks() {
-if (clockIntervalId === null) {
-return;
-}
-
-window.clearInterval(clockIntervalId);
-clockIntervalId = null;
-}
-
-startWorldClocks();
-
-var contactButton =
-document.getElementById("contactButton");
-
-var contactLinkButton =
-document.getElementById("contactLinkButton");
-
-var contactPopover =
-document.getElementById("contactPopover");
-
-var closeContactButton =
-document.getElementById("closeContact");
-
-var previouslyFocusedElement = null;
-
-function isContactOpen() {
-return Boolean(
-contactPopover &&
-contactPopover.classList.contains("open")
-);
-}
-
-function openContactPopover() {
-if (!contactPopover || isContactOpen()) {
-return;
-}
-
-if (
-  document.activeElement instanceof HTMLElement
-) {
-  previouslyFocusedElement =
-    document.activeElement;
-} else {
-  previouslyFocusedElement = null;
-}
-
-contactPopover.classList.add("open");
-
-contactPopover.setAttribute(
-  "aria-hidden",
-  "false"
-);
-
-document.body.classList.add("modal-open");
-
-window.requestAnimationFrame(function () {
-  if (closeContactButton) {
-    closeContactButton.focus();
+  function setText(element, text) {
+    if (element.textContent !== text) element.textContent = text;
   }
-});
 
-}
+  function updateClocks() {
+    const now = new Date();
+    for (const clock of clocks) {
+      setText(clock.time, clock.timeFormat.format(now));
+      clock.time.dateTime = now.toISOString();
+      setText(clock.date, clock.dateFormat.format(now));
+      // Read from the time zone database, so daylight saving time is always right.
+      const offset = clock.offsetFormat.formatToParts(now).find((part) => part.type === "timeZoneName");
+      setText(clock.offset, offset.value.replace("GMT", "UTC"));
+    }
+  }
 
-function closeContactPopover() {
-if (!contactPopover || !isContactOpen()) {
-return;
-}
+  let clockTimer = null;
 
-contactPopover.classList.remove("open");
+  function runClocks(active) {
+    window.clearInterval(clockTimer);
+    if (!active) return;
+    updateClocks();
+    clockTimer = window.setInterval(updateClocks, 1000);
+  }
 
-contactPopover.setAttribute(
-  "aria-hidden",
-  "true"
-);
+  document.addEventListener("visibilitychange", () => runClocks(!document.hidden));
+  runClocks(!document.hidden);
 
-document.body.classList.remove("modal-open");
+  /* Email dialog */
 
-if (previouslyFocusedElement) {
-  previouslyFocusedElement.focus();
-}
+  const COPY_MESSAGE_MS = 4000;
+  const emailDialog = document.getElementById("emailDialog");
+  const copyStatus = document.getElementById("copyStatus");
+  let copyTimer = null;
 
-previouslyFocusedElement = null;
+  document.getElementById("openEmail").addEventListener("click", () => {
+    const address = `${emailDialog.dataset.user}@${emailDialog.dataset.host}`;
+    document.getElementById("emailAddress").textContent = address;
+    document.getElementById("emailApp").href = `mailto:${address}`;
+    document.getElementById("emailGmail").href =
+      `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(address)}`;
+    copyStatus.textContent = "";
+    emailDialog.showModal();
+  });
 
-}
+  document.getElementById("closeEmail").addEventListener("click", () => emailDialog.close());
+  emailDialog.addEventListener("click", (event) => {
+    // Clicks on the backdrop also target the dialog element, so compare positions.
+    const box = emailDialog.getBoundingClientRect();
+    const inside = event.clientX >= box.left && event.clientX <= box.right &&
+      event.clientY >= box.top && event.clientY <= box.bottom;
+    if (event.target === emailDialog && !inside) emailDialog.close();
+  });
 
-function getFocusableDialogElements() {
-var selector;
-var elements;
-
-if (!contactPopover) {
-  return [];
-}
-
-selector = [
-  'a[href]',
-  'button:not([disabled])',
-  'input:not([disabled])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  '[tabindex]:not([tabindex="-1"])'
-].join(",");
-
-elements = Array.prototype.slice.call(
-  contactPopover.querySelectorAll(selector)
-);
-
-return elements.filter(function (element) {
-  return (
-    element instanceof HTMLElement &&
-    element.offsetParent !== null
-  );
-});
-
-}
-
-function trapDialogFocus(event) {
-var focusableElements;
-var firstElement;
-var lastElement;
-
-if (
-  event.key !== "Tab" ||
-  !isContactOpen()
-) {
-  return;
-}
-
-focusableElements =
-  getFocusableDialogElements();
-
-if (focusableElements.length === 0) {
-  event.preventDefault();
-  return;
-}
-
-firstElement = focusableElements[0];
-
-lastElement =
-  focusableElements[
-    focusableElements.length - 1
-  ];
-
-if (
-  event.shiftKey &&
-  document.activeElement === firstElement
-) {
-  event.preventDefault();
-  lastElement.focus();
-} else if (
-  !event.shiftKey &&
-  document.activeElement === lastElement
-) {
-  event.preventDefault();
-  firstElement.focus();
-}
-
-}
-
-if (contactButton) {
-contactButton.addEventListener(
-"click",
-openContactPopover
-);
-}
-
-if (contactLinkButton) {
-contactLinkButton.addEventListener(
-"click",
-openContactPopover
-);
-}
-
-if (closeContactButton) {
-closeContactButton.addEventListener(
-"click",
-closeContactPopover
-);
-}
-
-if (contactPopover) {
-contactPopover.addEventListener(
-"click",
-function (event) {
-if (event.target === contactPopover) {
-closeContactPopover();
-}
-}
-);
-}
-
-document.addEventListener(
-"keydown",
-function (event) {
-if (
-event.key === "Escape" &&
-isContactOpen()
-) {
-closeContactPopover();
-return;
-}
-
-  trapDialogFocus(event);
-}
-
-);
-
-var quoteLine =
-document.getElementById("quoteLine");
-
-var reducedMotionQuery =
-window.matchMedia(
-"(prefers-reduced-motion: reduce)"
-);
-
-var quotes = [
-"Forget what hurt you in the past, but never forget what it taught you.",
-"The greatest luck in life is meeting someone who helps you become a better version of yourself.",
-"Learning, building, and becoming - one thoughtful step at a time."
-];
-
-var quoteIndex = 0;
-var characterIndex = 0;
-var deleting = false;
-var quoteTimerId = null;
-
-function stopTypewriter() {
-if (quoteTimerId !== null) {
-window.clearTimeout(quoteTimerId);
-quoteTimerId = null;
-}
-}
-
-function runTypewriter() {
-var quote;
-var delay;
-
-if (
-  !quoteLine ||
-  reducedMotionQuery.matches
-) {
-  return;
-}
-
-quote = quotes[quoteIndex];
-delay = deleting ? 24 : 46;
-
-if (
-  !deleting &&
-  characterIndex < quote.length
-) {
-  characterIndex += 1;
-} else if (
-  !deleting &&
-  characterIndex === quote.length
-) {
-  deleting = true;
-  delay = 2800;
-} else if (
-  deleting &&
-  characterIndex > 0
-) {
-  characterIndex -= 1;
-} else {
-  deleting = false;
-
-  quoteIndex =
-    (quoteIndex + 1) % quotes.length;
-
-  delay = 650;
-}
-
-quoteLine.textContent =
-  quote.slice(0, characterIndex);
-
-quoteTimerId = window.setTimeout(
-  runTypewriter,
-  delay
-);
-
-}
-
-function startTypewriter() {
-if (!quoteLine) {
-return;
-}
-
-stopTypewriter();
-
-quoteIndex = 0;
-characterIndex = 0;
-deleting = false;
-
-if (reducedMotionQuery.matches) {
-  quoteLine.textContent = quotes[0];
-  return;
-}
-
-quoteLine.textContent = "";
-
-quoteTimerId = window.setTimeout(
-  runTypewriter,
-  450
-);
-
-}
-
-function handleMotionPreferenceChange() {
-startTypewriter();
-}
-
-if (
-typeof reducedMotionQuery.addEventListener ===
-"function"
-) {
-reducedMotionQuery.addEventListener(
-"change",
-handleMotionPreferenceChange
-);
-} else if (
-typeof reducedMotionQuery.addListener ===
-"function"
-) {
-reducedMotionQuery.addListener(
-handleMotionPreferenceChange
-);
-}
-
-document.addEventListener(
-"visibilitychange",
-function () {
-if (document.hidden) {
-stopWorldClocks();
-stopTypewriter();
-} else {
-startWorldClocks();
-
-if (
-  !reducedMotionQuery.matches &&
-  quoteTimerId === null
-) {
-quoteTimerId = window.setTimeout(
-runTypewriter,
-250
-);
-}
-}
-}
-);
-
-startTypewriter();
-
-window.addEventListener(
-"beforeunload",
-function () {
-stopWorldClocks();
-stopTypewriter();
-}
-);
+  document.getElementById("copyEmail").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(document.getElementById("emailAddress").textContent);
+      copyStatus.textContent = "Address copied.";
+    } catch {
+      copyStatus.textContent = "Copying is blocked here. Select the address above instead.";
+    }
+    window.clearTimeout(copyTimer);
+    copyTimer = window.setTimeout(() => {
+      copyStatus.textContent = "";
+    }, COPY_MESSAGE_MS);
+  });
 })();
