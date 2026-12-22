@@ -36,6 +36,7 @@ The site was redesigned around a 3D solar system.
 | Reduced motion, and the fallback when WebGL is lost | Checked |
 | Scenes stop drawing when off screen | Checked |
 | First load | About 770 KB, excluding the flags |
+| Live site after deployment: 3D scene, clocks, flags, and Personal Note | Checked on 22 December 2026 |
 | Real phone, Safari, and Firefox | **Not run** |
 | Lighthouse and Core Web Vitals | **Not run** |
 | Screen reader | **Not run** |
